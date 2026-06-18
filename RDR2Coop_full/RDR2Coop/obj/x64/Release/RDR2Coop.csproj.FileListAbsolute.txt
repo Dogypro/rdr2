@@ -1,0 +1,2 @@
+C:\Users\Someone\Pictures\appss\files\RDR2Coop_full\RDR2Coop\obj\x64\Release\RDR2Coop.csproj.AssemblyReference.cache
+C:\Users\Someone\Pictures\appss\files\RDR2Coop_full\RDR2Coop\obj\x64\Release\RDR2Coop.csproj.CoreCompileInputs.cache

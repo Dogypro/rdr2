@@ -1,0 +1,91 @@
+================================================================
+ RDR2 Co-op  -  QUICK START  (read this, ignore README for now)
+================================================================
+
+WHAT THIS IS
+  Two separate RDR2 Story Mode games that show each other. You see
+  your friend (as Arthur) riding around your world. Press F7 (host)
+  to spawn enemies you can both shoot. It is NOT one shared world or
+  shared story missions - that's impossible in RDR2. It's "ride the
+  same-looking frontier together + co-op gunfights."
+
+----------------------------------------------------------------
+STEP 1 - BUILD IT  (makes the actual mod file)
+----------------------------------------------------------------
+  1. Extract this whole folder somewhere (keep all files together).
+  2. Double-click  build_and_zip.bat
+  3. It compiles the mod and creates two things in this folder:
+        bin\Release\RDR2Coop.dll      <- the mod
+        RDR2Coop_for_friend.zip       <- send THIS to your friend
+
+  If it says "msbuild not found": open "Developer Command Prompt
+  for VS 2022" from the Start menu, then drag build_and_zip.bat
+  into that window and press Enter.
+
+----------------------------------------------------------------
+STEP 2 - INSTALL IT ON YOUR PC
+----------------------------------------------------------------
+  In your RDR2 folder (where RDR2.exe is), you need the toolkit:
+        ScriptHookRDR2.dll
+        dinput8.dll
+        the ScriptHookRDR2DotNet .asi file
+        ScriptHookRDRNetAPI.dll
+  (You already installed these. Leave them.)
+
+  In a "scripts" subfolder there, put:
+        RDR2Coop.dll     (from bin\Release after the build)
+        RDR2Coop.ini     (in this folder)
+
+  In RDR2Coop.ini set:   IsHost = true
+
+----------------------------------------------------------------
+STEP 3 - YOUR FRIEND
+----------------------------------------------------------------
+  He installs his OWN toolkit (downloads ScriptHookRDR2 +
+  ScriptHookRDR2DotNet himself - this avoids the "corrupted" error).
+  Then he drops the RDR2Coop.dll from RDR2Coop_for_friend.zip into
+  his own scripts folder, and his ini set to:
+        IsHost      = false
+        HostAddress = <YOUR public IP>
+
+----------------------------------------------------------------
+STEP 4 - PLAY
+----------------------------------------------------------------
+  Both launch RDR2 -> Story Mode -> stand in the same area.
+
+  KEYS:
+        F7  = (host) spawn a wave of enemies you can both shoot
+        F9  = spawn a test "Arthur" in front of you (to check it works)
+        F10 = show host/client status
+        F11 = (host) mission toggle
+        F6  = (EXPERIMENTAL) toggle the ambient-world mirror ON/OFF.
+              Default OFF. See rules below before using it.
+
+  F6 AMBIENT MIRROR -- experimental, read this first:
+        What it tries to do: empty the CLIENT's own random crowd and
+        refill it with copies of the HOST's crowd, so you both see the
+        same townsfolk/animals. This is the suppress/scrub/recreate
+        approach. It is rough by nature -- the copied peds SLIDE and
+        don't walk naturally, dense towns will lag, and it leans on a
+        pool call (GetAllPeds) that can crash to desktop.
+        HARD RULES:
+          1. Needs ScriptHookRDR2DotNet V2 2.2.0 or newer (older builds
+             crash on GetAllPeds).
+          2. Turn it on with BOTH players standing in an EMPTY FIELD
+             first, never during a story mission, to confirm it doesn't
+             delete your horse or a mission NPC before you trust it.
+          3. If the build fails on PopulationControl.cs / AmbientSync.cs,
+             it's a native-name mismatch for YOUR V2 build -- the files
+             say exactly which call to fix and where to look it up.
+          4. Press F6 again to turn it off; the normal solo crowd
+             refills.
+
+  FIRST TEST, do this alone before your friend:
+        Load Story Mode, press F9. If an Arthur appears in front of
+        you, the core works. If not, that's what to tell me.
+
+================================================================
+ Honest note: this is rough/unfinished and may crash or do nothing
+ on the first run. That's normal for this. Tell me exactly what
+ happens and we fix it from there.
+================================================================

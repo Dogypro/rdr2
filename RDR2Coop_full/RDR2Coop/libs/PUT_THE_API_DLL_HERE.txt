@@ -1,0 +1,10 @@
+Put the ScriptHookRDR2DotNet V2 API DLL in THIS folder.
+
+1. Open the ScriptHookRDR2DotNet V2 zip you downloaded from:
+   https://github.com/Halen84/ScriptHookRDR2DotNet-V2/releases
+2. Inside it, find the .dll file (NOT the .asi file). It is the managed API.
+3. Copy that .dll into this "libs" folder.
+4. RENAME your copy to exactly:  ScriptHookRDRNetAPI.dll
+   (Renaming it means you do NOT have to edit the .csproj at all.)
+
+That's it. Then build from the project root folder.
