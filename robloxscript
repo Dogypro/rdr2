@@ -1,0 +1,369 @@
+--[[
+    Dino Panel — filtered console + remote probe
+    Toggle: RightControl  |  Stop: getgenv().DinoPanel = false
+]]
+
+local Players    = game:GetService("Players")
+local RS         = game:GetService("ReplicatedStorage")
+local LogService = game:GetService("LogService")
+local UIS        = game:GetService("UserInputService")
+
+local LP   = Players.LocalPlayer
+local HOST = (gethui and gethui()) or (get_hidden_gui and get_hidden_gui()) or game:GetService("CoreGui")
+
+if getgenv().DinoPanelGui then
+    pcall(function() getgenv().DinoPanelGui:Destroy() end)
+end
+if getgenv().DinoPanelConns then
+    for _, c in ipairs(getgenv().DinoPanelConns) do pcall(function() c:Disconnect() end) end
+end
+
+getgenv().DinoPanel      = true
+getgenv().DinoPanelConns = {}
+
+--=========================================================================
+-- FILTER
+--=========================================================================
+local BLOCK = { "afk", "anti-afk", "antiafk", "idle" }
+local MAXLINES = 250
+
+local function blocked(text)
+    local low = string.lower(text)
+    for _, word in ipairs(BLOCK) do
+        if string.find(low, word, 1, true) then return true end
+    end
+    return false
+end
+
+--=========================================================================
+-- UI
+--=========================================================================
+local gui = Instance.new("ScreenGui")
+gui.Name = "DinoPanel"
+gui.ResetOnSpawn = false
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.DisplayOrder = 9999
+gui.Parent = HOST
+getgenv().DinoPanelGui = gui
+
+local function mk(class, props, parent)
+    local o = Instance.new(class)
+    for k, v in pairs(props) do o[k] = v end
+    o.Parent = parent
+    return o
+end
+
+local main = mk("Frame", {
+    Size = UDim2.fromOffset(560, 380),
+    Position = UDim2.new(0.5, -280, 0.5, -190),
+    BackgroundColor3 = Color3.fromRGB(18, 18, 22),
+    BorderSizePixel = 0,
+    Active = true,
+    Draggable = true,
+}, gui)
+mk("UICorner", { CornerRadius = UDim.new(0, 8) }, main)
+mk("UIStroke", { Color = Color3.fromRGB(55, 55, 65), Thickness = 1 }, main)
+
+local header = mk("Frame", {
+    Size = UDim2.new(1, 0, 0, 32),
+    BackgroundColor3 = Color3.fromRGB(28, 28, 34),
+    BorderSizePixel = 0,
+}, main)
+mk("UICorner", { CornerRadius = UDim.new(0, 8) }, header)
+
+mk("TextLabel", {
+    Size = UDim2.new(1, -70, 1, 0),
+    Position = UDim2.fromOffset(12, 0),
+    BackgroundTransparency = 1,
+    Text = "DINO PANEL",
+    TextColor3 = Color3.fromRGB(225, 225, 235),
+    TextXAlignment = Enum.TextXAlignment.Left,
+    Font = Enum.Font.GothamBold,
+    TextSize = 13,
+}, header)
+
+local status = mk("TextLabel", {
+    Size = UDim2.fromOffset(60, 32),
+    Position = UDim2.new(1, -66, 0, 0),
+    BackgroundTransparency = 1,
+    Text = "0 hidden",
+    TextColor3 = Color3.fromRGB(120, 120, 135),
+    Font = Enum.Font.Gotham,
+    TextSize = 10,
+}, header)
+
+-- toolbar ---------------------------------------------------------------
+local bar = mk("Frame", {
+    Size = UDim2.new(1, -16, 0, 28),
+    Position = UDim2.fromOffset(8, 38),
+    BackgroundTransparency = 1,
+}, main)
+mk("UIListLayout", {
+    FillDirection = Enum.FillDirection.Horizontal,
+    Padding = UDim.new(0, 5),
+}, bar)
+
+local function button(text, width, cb)
+    local b = mk("TextButton", {
+        Size = UDim2.fromOffset(width, 28),
+        BackgroundColor3 = Color3.fromRGB(38, 38, 46),
+        BorderSizePixel = 0,
+        Text = text,
+        TextColor3 = Color3.fromRGB(215, 215, 225),
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        AutoButtonColor = true,
+    }, bar)
+    mk("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
+    b.Activated:Connect(function() task.spawn(cb) end)
+    return b
+end
+
+-- log view --------------------------------------------------------------
+local scroll = mk("ScrollingFrame", {
+    Size = UDim2.new(1, -16, 1, -108),
+    Position = UDim2.fromOffset(8, 72),
+    BackgroundColor3 = Color3.fromRGB(12, 12, 15),
+    BorderSizePixel = 0,
+    ScrollBarThickness = 4,
+    ScrollBarImageColor3 = Color3.fromRGB(70, 70, 85),
+    CanvasSize = UDim2.new(),
+    AutomaticCanvasSize = Enum.AutomaticSize.Y,
+}, main)
+mk("UICorner", { CornerRadius = UDim.new(0, 5) }, scroll)
+mk("UIPadding", {
+    PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8),
+    PaddingTop = UDim.new(0, 6), PaddingBottom = UDim.new(0, 6),
+}, scroll)
+local layout = mk("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }, scroll)
+
+-- filter input ----------------------------------------------------------
+local input = mk("TextBox", {
+    Size = UDim2.new(1, -100, 0, 26),
+    Position = UDim2.new(0, 8, 1, -32),
+    BackgroundColor3 = Color3.fromRGB(28, 28, 34),
+    BorderSizePixel = 0,
+    PlaceholderText = "block substring…  (comma separated)",
+    Text = "",
+    TextColor3 = Color3.fromRGB(215, 215, 225),
+    PlaceholderColor3 = Color3.fromRGB(95, 95, 110),
+    Font = Enum.Font.Code,
+    TextSize = 11,
+    ClearTextOnFocus = false,
+}, main)
+mk("UICorner", { CornerRadius = UDim.new(0, 5) }, input)
+mk("UIPadding", { PaddingLeft = UDim.new(0, 8) }, input)
+
+--=========================================================================
+-- LOG PLUMBING
+--=========================================================================
+local COLORS = {
+    [Enum.MessageType.MessageOutput]  = Color3.fromRGB(190, 190, 205),
+    [Enum.MessageType.MessageInfo]    = Color3.fromRGB(110, 175, 255),
+    [Enum.MessageType.MessageWarning] = Color3.fromRGB(255, 200, 90),
+    [Enum.MessageType.MessageError]   = Color3.fromRGB(255, 105, 105),
+}
+
+local lineCount, hiddenCount, order = 0, 0, 0
+
+local function push(text, color)
+    if blocked(text) then
+        hiddenCount += 1
+        status.Text = hiddenCount .. " hidden"
+        return
+    end
+    order += 1
+    lineCount += 1
+    local lbl = mk("TextLabel", {
+        Size = UDim2.new(1, 0, 0, 0),
+        AutomaticSize = Enum.AutomaticSize.Y,
+        BackgroundTransparency = 1,
+        Text = os.date("%H:%M:%S ") .. text,
+        TextColor3 = color or COLORS[Enum.MessageType.MessageOutput],
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextWrapped = true,
+        Font = Enum.Font.Code,
+        TextSize = 11,
+        LayoutOrder = order,
+    }, scroll)
+
+    if lineCount > MAXLINES then
+        local oldest, best = nil, math.huge
+        for _, c in ipairs(scroll:GetChildren()) do
+            if c:IsA("TextLabel") and c.LayoutOrder < best then
+                best, oldest = c.LayoutOrder, c
+            end
+        end
+        if oldest then oldest:Destroy() lineCount -= 1 end
+    end
+
+    task.defer(function()
+        scroll.CanvasPosition = Vector2.new(0, layout.AbsoluteContentSize.Y)
+    end)
+    return lbl
+end
+
+local function log(...)
+    local parts = {}
+    for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
+    push("» " .. table.concat(parts, "  "), Color3.fromRGB(130, 235, 170))
+end
+
+table.insert(getgenv().DinoPanelConns, LogService.MessageOut:Connect(function(msg, mtype)
+    push(msg, COLORS[mtype])
+end))
+
+input.FocusLost:Connect(function(enter)
+    if not enter then return end
+    for word in string.gmatch(input.Text, "[^,]+") do
+        word = string.lower((string.gsub(word, "^%s*(.-)%s*$", "%1")))
+        if #word > 0 then
+            table.insert(BLOCK, word)
+            log("blocking:", word)
+        end
+    end
+    input.Text = ""
+end)
+
+--=========================================================================
+-- TOOLS
+--=========================================================================
+local lastCall = nil   -- { remote = Instance, method = string, args = {...} }
+
+local function ser(v)
+    if typeof(v) == "Instance" then return v:GetFullName() end
+    if type(v) == "table" then
+        local out = {}
+        for k, x in pairs(v) do out[#out + 1] = tostring(k) .. "=" .. tostring(x) end
+        return "{" .. table.concat(out, ", ") .. "}"
+    end
+    return tostring(v) .. " <" .. typeof(v) .. ">"
+end
+
+button("Remotes", 68, function()
+    local folder = RS:FindFirstChild("Remotes")
+    if folder then
+        log("--- ReplicatedStorage.Remotes ---")
+        for _, v in ipairs(folder:GetChildren()) do
+            log(v.ClassName, v.Name)
+        end
+    end
+    log("--- full scan ---")
+    for _, v in ipairs(RS:GetDescendants()) do
+        if v:IsA("RemoteEvent") or v:IsA("RemoteFunction") then
+            log(v.ClassName, v:GetFullName())
+        end
+    end
+end)
+
+local hooked = false
+button("Hook", 56, function()
+    if hooked then log("hook already active") return end
+    if not (getrawmetatable and newcclosure and setreadonly) then
+        log("executor missing metatable functions")
+        return
+    end
+    hooked = true
+    local mt = getrawmetatable(game)
+    setreadonly(mt, false)
+    local old = mt.__namecall
+    mt.__namecall = newcclosure(function(self, ...)
+        local m = getnamecallmethod()
+        if (m == "FireServer" or m == "InvokeServer") and typeof(self) == "Instance" then
+            local args = { ... }
+            lastCall = { remote = self, method = m, args = args }
+            local parts = {}
+            for i, v in ipairs(args) do parts[i] = ser(v) end
+            log("[" .. m .. "]", self.Name, table.concat(parts, " | "))
+        end
+        return old(self, ...)
+    end)
+    setreadonly(mt, true)
+    log("namecall hook active — now equip a dino through the UI")
+end)
+
+local watching = false
+button("Watch List", 78, function()
+    if watching then log("already watching") return end
+    if not shared.WaitPlayerData then log("shared.WaitPlayerData unavailable") return end
+    local ok, list = pcall(shared.WaitPlayerData, "MountEquipList")
+    if not ok or not list then log("MountEquipList not found") return end
+    watching = true
+
+    local n = 0
+    for k, v in pairs(list:GetAttributes()) do
+        n += 1
+        log("  slot:", k, "=", tostring(v))
+    end
+    log("MountEquipList — current entries:", n)
+
+    table.insert(getgenv().DinoPanelConns, list.AttributeChanged:Connect(function(key)
+        local val = list:GetAttribute(key)
+        local count = 0
+        for _, v in pairs(list:GetAttributes()) do
+            if v ~= nil and v ~= false then count += 1 end
+        end
+        log("ATTR", key, "=", tostring(val), "| equipped:", count)
+    end))
+end)
+
+button("Probe Slot", 76, function()
+    if not lastCall then
+        log("no captured call — press Hook, then equip once")
+        return
+    end
+    local args = table.clone(lastCall.args)
+    local idx
+    for i, v in ipairs(args) do
+        if type(v) == "number" then idx = i break end
+    end
+    log("replaying", lastCall.remote.Name, idx and ("numeric arg #" .. idx) or "(appending index)")
+
+    for slot = 4, 8 do
+        local send = table.clone(args)
+        if idx then send[idx] = slot else send[#send + 1] = slot end
+        local ok, err = pcall(function()
+            if lastCall.method == "InvokeServer" then
+                return lastCall.remote:InvokeServer(unpack(send))
+            end
+            lastCall.remote:FireServer(unpack(send))
+        end)
+        log("  slot", slot, ok and "sent" or ("failed: " .. tostring(err)))
+        task.wait(0.35)
+    end
+    log("check Watch List output — did entry count pass 3?")
+end)
+
+button("Clear", 52, function()
+    for _, c in ipairs(scroll:GetChildren()) do
+        if c:IsA("TextLabel") then c:Destroy() end
+    end
+    lineCount, hiddenCount = 0, 0
+    status.Text = "0 hidden"
+end)
+
+button("Copy", 50, function()
+    local buf = {}
+    local kids = scroll:GetChildren()
+    table.sort(kids, function(a, b) return (a.LayoutOrder or 0) < (b.LayoutOrder or 0) end)
+    for _, c in ipairs(kids) do
+        if c:IsA("TextLabel") then buf[#buf + 1] = c.Text end
+    end
+    if setclipboard then
+        setclipboard(table.concat(buf, "\n"))
+        log("copied", #buf, "lines")
+    else
+        log("setclipboard unavailable")
+    end
+end)
+
+--=========================================================================
+table.insert(getgenv().DinoPanelConns, UIS.InputBegan:Connect(function(i, gpe)
+    if gpe then return end
+    if i.KeyCode == Enum.KeyCode.RightControl then
+        main.Visible = not main.Visible
+    end
+end))
+
+log("panel ready — filtering:", table.concat(BLOCK, ", "))
+log("order: Remotes -> Hook -> equip a dino -> Watch List -> Probe Slot")
