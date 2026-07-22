@@ -1,0 +1,14 @@
+local host   = getgenv().DinoPanelGui or (gethui and gethui() or game:GetService("CoreGui")):FindFirstChild("DinoPanel")
+local scroll = host and host:FindFirstChild("Frame") and host.Frame:FindFirstChild("ScrollingFrame")
+if not scroll then return warn("panel not found") end
+
+local lines = {}
+for _, c in ipairs(scroll:GetChildren()) do
+    if c:IsA("TextLabel") then table.insert(lines, c) end
+end
+table.sort(lines, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+
+local buf = {}
+for i, l in ipairs(lines) do buf[i] = l.Text end
+setclipboard(table.concat(buf, "\n"))
+print("copied " .. #buf .. " lines")
